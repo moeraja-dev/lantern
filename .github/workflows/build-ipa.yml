@@ -5,6 +5,8 @@ on:
       - 'ios/**'
       - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-15
@@ -33,9 +35,18 @@ jobs:
         with:
           name: Lantern-ipa
           path: ios/Lantern.ipa
-      - name: Save build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - name: Publish .ipa as a download
+        uses: softprops/action-gh-release@v2
         with:
-          name: build-log
-          path: ios/build.log
+          tag_name: ios-build-${{ github.run_number }}
+          name: Lantern iPhone test build ${{ github.run_number }}
+          prerelease: true
+          files: ios/Lantern.ipa
+      - name: Publish build log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-failed-${{ github.run_number }}
+          name: Failed iPhone build ${{ github.run_number }}
+          prerelease: true
+          files: ios/build.log
