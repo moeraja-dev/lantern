@@ -14,14 +14,14 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Lantern
-        CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "0.2"
+        CFBundleVersion: "2"
         NSCameraUsageDescription: Lantern uses the camera to scan payment codes.
+        NSFaceIDUsageDescription: Lantern uses Face ID to lock the app and protect your wallet key.
         UILaunchScreen:
           UIColorName: ""
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        UIUserInterfaceStyle: Light
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.moerajadev.lantern

@@ -1,33 +1,60 @@
 import SwiftUI
 import UIKit
 
+extension UIColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+}
+
 extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255,
-                  green: Double((hex >> 8) & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
+    init(hex: UInt32) { self.init(UIColor(hex: hex)) }
+    /// A colour that switches between light and dark mode.
+    static func dyn(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }
 }
 
 enum Brand {
+    // fixed brand colours
     static let spruce = Color(hex: 0x0E3B3A)
     static let spruceDeep = Color(hex: 0x0A2B2A)
     static let spruceLight = Color(hex: 0x16504D)
-    static let paper = Color(hex: 0xF6F3EC)
-    static let ink = Color(hex: 0x121614)
+    static let cream = Color(hex: 0xF6F3EC)
     static let ember = Color(hex: 0xFF5A36)
-    static let peach = Color(hex: 0xFFE3D9)
-    static let mint = Color(hex: 0xDFF3E8)
-    static let mintInk = Color(hex: 0x11633B)
-    static let muted = Color(hex: 0x6B736F)
     static let fog = Color(hex: 0xCFE0DA)
+    // adaptive colours
+    static let paper = Color.dyn(0xF6F3EC, 0x0B1716)
+    static let card = Color.dyn(0xFFFFFF, 0x14231F)
+    static let card2 = Color.dyn(0xEFEBE2, 0x1B2D29)
+    static let ink = Color.dyn(0x121614, 0xEEF0EA)
+    static let muted = Color.dyn(0x6B736F, 0x93A39D)
+    static let strong = Color.dyn(0x0E3B3A, 0x9FE0CF)
+    static let line = Color.dyn(0xE6E1D6, 0x243733)
+    static let peach = Color.dyn(0xFFE3D9, 0x3A1F17)
+    static let peachInk = Color.dyn(0x7A2410, 0xFFB49F)
+    static let mint = Color.dyn(0xDFF3E8, 0x123326)
+    static let mintInk = Color.dyn(0x11633B, 0x7FE0A9)
+    static let warnBg = Color.dyn(0xFFF1EC, 0x33201A)
+    static let warnInk = Color.dyn(0xA3301A, 0xFF9E86)
+}
+
+extension Font {
+    /// App font that follows the user's text size setting.
+    static func ln(_ size: CGFloat, _ weight: Font.Weight = .regular, rounded: Bool = false, mono: Bool = false) -> Font {
+        let scale = UserDefaults.standard.object(forKey: "textScale") as? Double ?? 1.0
+        let design: Font.Design = mono ? .monospaced : (rounded ? .rounded : .default)
+        return .system(size: size * CGFloat(scale), weight: weight, design: design)
+    }
 }
 
 enum Haptics {
-    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func thud() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-    static func warn() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    private static var on: Bool { UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true }
+    static func tap() { if on { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
+    static func thud() { if on { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } }
+    static func success() { if on { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
+    static func warn() { if on { UINotificationFeedbackGenerator().notificationOccurred(.warning) } }
 }
 
 /// The flame inside the lantern, drawn in a 64x64 box.
@@ -46,7 +73,7 @@ struct FlameShape: Shape {
     }
 }
 
-/// The Lantern logo. `light` draws it in paper colour for dark backgrounds.
+/// The Lantern logo. `light` draws it in cream for dark backgrounds.
 struct LanternMark: View {
     var light = false
     var flicker = false
@@ -55,8 +82,8 @@ struct LanternMark: View {
     var body: some View {
         GeometryReader { g in
             let s = g.size.width / 64
-            let bodyColor = light ? Brand.paper : Brand.spruce
-            let inner = light ? Brand.spruce : Brand.paper
+            let bodyColor = light ? Brand.cream : Brand.spruce
+            let inner = light ? Brand.spruce : Brand.cream
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 3 * s).fill(bodyColor)
                     .frame(width: 20 * s, height: 8 * s).offset(x: 22 * s, y: 4 * s)
@@ -86,19 +113,23 @@ struct LanternMark: View {
 
 struct PrimaryButton: View {
     let title: String
+    var icon: String? = nil
     var color: Color = Brand.ember
-    var textColor: Color = Brand.ink
+    var textColor: Color = Color(hex: 0x121614)
     let action: () -> Void
     var body: some View {
         Button {
             Haptics.tap()
             action()
         } label: {
-            Text(title)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundColor(textColor)
-                .frame(maxWidth: .infinity, minHeight: 58)
-                .background(color, in: Capsule())
+            HStack(spacing: 8) {
+                if let icon { Image(systemName: icon) }
+                Text(title)
+            }
+            .font(.ln(17, .bold, rounded: true))
+            .foregroundColor(textColor)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(color, in: Capsule())
         }
         .buttonStyle(PressScale())
     }
@@ -119,7 +150,7 @@ struct Field: View {
     var keyboard: UIKeyboardType = .default
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.muted)
+            Text(label).font(.ln(14, .semibold)).foregroundColor(Brand.muted)
             Group {
                 if secure {
                     SecureField("", text: $text)
@@ -130,11 +161,12 @@ struct Field: View {
                         .autocorrectionDisabled()
                 }
             }
-            .font(.system(size: 17))
+            .font(.ln(17))
+            .foregroundColor(Brand.ink)
             .padding(.horizontal, 16)
             .frame(height: 54)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.black.opacity(0.06)))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
         }
     }
 }
@@ -146,13 +178,51 @@ struct DemoNote: View {
             Image(systemName: "info.circle.fill")
             Text(text)
         }
-        .font(.system(size: 13, weight: .medium))
+        .font(.ln(13, .medium))
         .foregroundColor(Brand.muted)
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.black.opacity(0.04), in: Capsule())
+        .background(Brand.card2, in: Capsule())
+    }
+}
+
+/// A rounded card used across the app.
+struct Card<Content: View>: View {
+    var padding: CGFloat = 18
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content() }
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Brand.line, lineWidth: 1))
+    }
+}
+
+/// Deep green gradient used behind hero cards.
+struct HeroBackground: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Brand.spruceLight, Brand.spruce, Brand.spruceDeep],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Brand.ember.opacity(0.35)).frame(width: 220).blur(radius: 60).offset(x: 130, y: -70)
+            Circle().fill(Color.white.opacity(0.06)).frame(width: 160).blur(radius: 30).offset(x: -140, y: 80)
+        }
+    }
+}
+
+struct Toast: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.ln(15, .semibold))
+            .foregroundColor(Brand.cream)
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .background(Brand.spruce, in: Capsule())
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+            .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
 
 func euros(_ cents: Int) -> String {
-    String(format: "€%d.%02d", cents / 100, cents % 100)
+    String(format: "€%d.%02d", cents / 100, abs(cents % 100))
 }

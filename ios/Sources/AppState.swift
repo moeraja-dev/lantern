@@ -129,6 +129,44 @@ final class AppState: ObservableObject {
         withAnimation { signedIn = false; route = .login }
     }
 
+    /// Writes everything Lantern knows about the user to a JSON file they can share.
+    func exportData(chainTxs: [ChainTx]) -> URL? {
+        let iso = ISO8601DateFormatter()
+        var out: [String: Any] = [
+            "exported": iso.string(from: Date()),
+            "app": "Lantern 0.2 (test)",
+            "wallet_address": wallet.address,
+            "offline_pocket_cents": pocketCents,
+        ]
+        if let a = account {
+            out["account"] = ["name": a.name, "email": a.email, "phone": a.phone, "role": a.role.rawValue, "shop": a.shopName]
+        }
+        out["offline_activity"] = entries.map {
+            ["direction": $0.incoming ? "in" : "out", "cents": $0.cents, "other": $0.other,
+             "date": iso.string(from: $0.date), "settled": $0.settled] as [String: Any]
+        }
+        out["onchain_activity"] = chainTxs.map {
+            ["signature": $0.signature, "date": iso.string(from: $0.time), "sol": $0.solDelta, "usdc": $0.usdcDelta, "ok": $0.ok] as [String: Any]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Lantern-export.json")
+        try? data.write(to: url)
+        return url
+    }
+
+    /// Deletes account, activity and settings. Keeps the wallet key so money isn't lost.
+    func resetApp() {
+        for k in ["account", "entries", "pocket", "nonces", "appearance", "textScale", "haptics", "currency",
+                  "hideBalance", "appLock", "reduceMotion", "pocketLimit"] {
+            store.removeObject(forKey: k)
+        }
+        account = nil
+        entries = []
+        usedNonces = []
+        pocketCents = 4000
+        withAnimation { signedIn = false; route = .welcome }
+    }
+
     func settleAll() {
         withAnimation(.spring()) {
             for i in entries.indices { entries[i].settled = true }

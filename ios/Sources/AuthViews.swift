@@ -38,21 +38,21 @@ struct AuthPage<Content: View>: View {
                     if let back {
                         Button { app.go(back) } label: {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.ln(18, .bold))
                                 .foregroundColor(Brand.ink)
                                 .frame(width: 44, height: 44)
-                                .background(Color.white, in: Circle())
+                                .background(Brand.card, in: Circle())
                         }
                     }
                     Spacer()
                     LanternMark().frame(width: 34)
                 }
                 Text(title)
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .font(.ln(34, .heavy, rounded: true))
                     .foregroundColor(Brand.ink)
                     .padding(.top, 8)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: 16)).foregroundColor(Brand.muted)
+                    Text(subtitle).font(.ln(16)).foregroundColor(Brand.muted)
                 }
                 content()
             }
@@ -66,6 +66,7 @@ struct AuthPage<Content: View>: View {
 struct WelcomeView: View {
     @EnvironmentObject var app: AppState
     @State private var appear = false
+    @State private var showHelp = false
 
     var body: some View {
         ZStack {
@@ -79,19 +80,24 @@ struct WelcomeView: View {
                     .scaleEffect(appear ? 1 : 0.6)
                     .opacity(appear ? 1 : 0)
                 Text("Lantern")
-                    .font(.system(size: 52, weight: .heavy, design: .rounded))
-                    .foregroundColor(Brand.paper)
+                    .font(.ln(52, .heavy, rounded: true))
+                    .foregroundColor(Brand.cream)
                 Text("Pay when there's no signal.\nIt settles when you're back online.")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.ln(18, .medium))
                     .multilineTextAlignment(.center)
                     .foregroundColor(Brand.fog)
                 Spacer()
                 VStack(spacing: 12) {
                     PrimaryButton(title: "Get started") { app.go(.role) }
                     Button("I already have an account") { app.go(.login) }
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(Brand.paper)
+                        .font(.ln(16, .semibold))
+                        .foregroundColor(Brand.cream)
                         .frame(height: 48)
+                    Button { showHelp = true } label: {
+                        Label("Need help? Ask the assistant", systemImage: "bubble.left.and.text.bubble.right.fill")
+                            .font(.ln(15, .semibold))
+                            .foregroundColor(Brand.fog)
+                    }
                 }
                 .offset(y: appear ? 0 : 60)
                 .opacity(appear ? 1 : 0)
@@ -99,6 +105,7 @@ struct WelcomeView: View {
             .padding(24)
         }
         .onAppear { withAnimation(.spring(response: 0.9, dampingFraction: 0.7).delay(0.1)) { appear = true } }
+        .sheet(isPresented: $showHelp) { ChatView() }
     }
 }
 
@@ -116,23 +123,23 @@ struct RoleView: View {
                     } label: {
                         HStack(spacing: 16) {
                             Image(systemName: role.icon)
-                                .font(.system(size: 22, weight: .bold))
+                                .font(.ln(22, .bold))
                                 .foregroundColor(picked == role ? Brand.paper : Brand.spruce)
                                 .frame(width: 54, height: 54)
                                 .background(picked == role ? Brand.ember : Brand.mint,
                                             in: RoundedRectangle(cornerRadius: 16))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(role.title).font(.system(size: 18, weight: .bold)).foregroundColor(Brand.ink)
-                                Text(role.detail).font(.system(size: 14)).foregroundColor(Brand.muted)
+                                Text(role.title).font(.ln(18, .bold)).foregroundColor(Brand.ink)
+                                Text(role.detail).font(.ln(14)).foregroundColor(Brand.muted)
                                     .multilineTextAlignment(.leading)
                             }
                             Spacer()
                             Image(systemName: picked == role ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 24))
-                                .foregroundColor(picked == role ? Brand.ember : Color.black.opacity(0.15))
+                                .font(.ln(24))
+                                .foregroundColor(picked == role ? Brand.ember : Brand.line)
                         }
                         .padding(16)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 22))
+                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 22))
                         .overlay(RoundedRectangle(cornerRadius: 22)
                             .stroke(picked == role ? Brand.ember : Color.clear, lineWidth: 2))
                         .scaleEffect(picked == role ? 1.02 : 1)
@@ -172,7 +179,7 @@ struct SignUpView: View {
             Field(label: "Password (8+ characters)", text: $password, secure: true)
             Field(label: "Confirm password", text: $confirm, secure: true)
             if !error.isEmpty {
-                Text(error).font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.ember)
+                Text(error).font(.ln(14, .semibold)).foregroundColor(Brand.ember)
             }
             PrimaryButton(title: "Create account") {
                 if name.isEmpty || !email.contains("@") { error = "Add your name and a valid email."; Haptics.warn(); return }
@@ -197,7 +204,7 @@ struct LoginView: View {
             Field(label: "Email", text: $email, keyboard: .emailAddress)
             Field(label: "Password", text: $password, secure: true)
             if !error.isEmpty {
-                Text(error).font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.ember)
+                Text(error).font(.ln(14, .semibold)).foregroundColor(Brand.ember)
             }
             PrimaryButton(title: "Log in") {
                 if app.checkLogin(email: email, password: password) {
@@ -214,8 +221,8 @@ struct LoginView: View {
                 Spacer()
                 Button("Create account") { app.go(.role) }
             }
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundColor(Brand.spruce)
+            .font(.ln(15, .semibold))
+            .foregroundColor(Brand.strong)
         }
         .onAppear { email = app.account?.email ?? "" }
     }
@@ -256,11 +263,11 @@ struct TwoFactorView: View {
                     ForEach(0..<6, id: \.self) { i in
                         let chars = Array(code)
                         Text(i < chars.count ? String(chars[i]) : "")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .font(.ln(28, .bold, rounded: true))
                             .frame(maxWidth: .infinity, minHeight: 64)
-                            .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+                            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16)
-                                .stroke(i == chars.count ? Brand.ember : Color.black.opacity(0.06), lineWidth: 2))
+                                .stroke(i == chars.count ? Brand.ember : Brand.line, lineWidth: 2))
                             .scaleEffect(i < chars.count ? 1 : 0.96)
                             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: code)
                     }
@@ -268,12 +275,12 @@ struct TwoFactorView: View {
                 .onTapGesture { focused = true }
             }
             if !error.isEmpty {
-                Text(error).font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.ember)
+                Text(error).font(.ln(14, .semibold)).foregroundColor(Brand.ember)
             }
             DemoNote(text: "Test version code: \(app.twoFactorCode)")
             Button("Send a new code") { app.sendTwoFactor(); code = "" }
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(Brand.spruce)
+                .font(.ln(15, .semibold))
+                .foregroundColor(Brand.strong)
         }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true } }
     }
@@ -314,16 +321,16 @@ struct ForgotSentView: View {
     var body: some View {
         AuthPage(title: "Check your inbox", back: .forgot) {
             Image(systemName: "envelope.open.fill")
-                .font(.system(size: 64))
+                .font(.ln(64))
                 .foregroundColor(Brand.ember)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
                 .scaleEffect(pop ? 1 : 0.4)
                 .onAppear { withAnimation(.spring(response: 0.5, dampingFraction: 0.5)) { pop = true } }
             Text("If an account exists for \(app.resetEmail), a reset link is on its way. It works for 30 minutes.")
-                .font(.system(size: 16)).foregroundColor(Brand.muted)
+                .font(.ln(16)).foregroundColor(Brand.muted)
             DemoNote(text: "Test version: no email is sent. Tap below.")
-            PrimaryButton(title: "Open the reset link", color: Brand.spruce, textColor: Brand.paper) { app.go(.reset) }
+            PrimaryButton(title: "Open the reset link", color: Brand.spruce, textColor: Brand.cream) { app.go(.reset) }
         }
     }
 }
@@ -339,7 +346,7 @@ struct ResetView: View {
             Field(label: "New password (8+ characters)", text: $password, secure: true)
             Field(label: "Confirm new password", text: $confirm, secure: true)
             if !error.isEmpty {
-                Text(error).font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.ember)
+                Text(error).font(.ln(14, .semibold)).foregroundColor(Brand.ember)
             }
             PrimaryButton(title: "Save new password") {
                 if password.count < 8 { error = "Needs at least 8 characters."; return }

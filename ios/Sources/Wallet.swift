@@ -118,6 +118,11 @@ final class Wallet {
     /// Solana addresses are the base58 of the 32-byte Ed25519 public key.
     var address: String { Base58.encode([UInt8](key.publicKey.rawRepresentation)) }
 
+    /// 64-byte Solana secret key (seed + public key) in base58, the format Phantom and Solflare import.
+    var exportSecret: String {
+        Base58.encode([UInt8](key.rawRepresentation) + [UInt8](key.publicKey.rawRepresentation))
+    }
+
     var shortAddress: String {
         let a = address
         return String(a.prefix(4)) + "…" + String(a.suffix(4))

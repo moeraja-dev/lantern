@@ -16,24 +16,30 @@ struct HoldToPay: View {
     let action: () -> Void
     @State private var progress: CGFloat = 0
     @State private var done = false
+    @State private var glow = false
 
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Brand.peach)
-                Capsule().fill(Brand.ember).frame(width: max(64, g.size.width * progress))
+                Capsule()
+                    .fill(LinearGradient(colors: [Color(hex: 0xFF7A4D), Brand.ember], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(68, g.size.width * progress))
                     .opacity(progress > 0 ? 1 : 0)
                 HStack(spacing: 10) {
-                    Image(systemName: done ? "checkmark" : "hand.tap.fill")
+                    Image(systemName: done ? "checkmark.circle.fill" : "hand.tap.fill")
+                        .scaleEffect(glow ? 1.15 : 1)
                     Text(done ? "Signed" : (progress > 0 ? "Keep holding…" : label))
                 }
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundColor(progress > 0.45 ? .white : Color(hex: 0x7A2410))
+                .font(.ln(18, .bold, rounded: true))
+                .foregroundColor(progress > 0.45 ? .white : Brand.peachInk)
                 .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: 64)
+        .frame(height: 68)
         .contentShape(Capsule())
+        .shadow(color: Brand.ember.opacity(progress > 0 ? 0.45 : 0.15), radius: progress > 0 ? 18 : 8, y: 6)
+        .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { glow = true } }
         .onLongPressGesture(minimumDuration: 1.1, pressing: { pressing in
             if pressing {
                 Haptics.tap()
@@ -55,93 +61,159 @@ struct HoldToPay: View {
     }
 }
 
-struct PocketCard: View {
-    @EnvironmentObject var app: AppState
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Offline pocket").font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.fog)
-                Spacer()
-                HStack(spacing: 6) {
-                    Image(systemName: "airplane")
-                    Text("Works offline")
-                }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(Brand.ink)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Brand.paper, in: Capsule())
-            }
-            Text(euros(app.pocketCents))
-                .font(.system(size: 44, weight: .heavy, design: .rounded))
-                .foregroundColor(Brand.paper)
-                .contentTransition(.numericText())
-            Text(app.wallet.shortAddress)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .foregroundColor(Brand.fog)
-        }
-        .padding(22)
-        .background(
-            ZStack {
-                LinearGradient(colors: [Brand.spruceLight, Brand.spruce], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Circle().fill(Brand.ember.opacity(0.35)).frame(width: 180).blur(radius: 50).offset(x: 120, y: -60)
-            }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 28))
-    }
-}
-
 struct PayView: View {
     @EnvironmentObject var app: AppState
+    @AppStorage("pocketLimit") private var pocketLimit = 50
+    @AppStorage("hideBalance") private var hideBalance = false
     @State private var shop = ""
     @State private var amount = ""
     @State private var signed: PayIntent? = nil
     @State private var error = ""
+    @State private var showSettings = false
+    @FocusState private var amountFocused: Bool
+
+    private let quick = [200, 500, 1000, 2000]
 
     var cents: Int {
         let clean = amount.replacingOccurrences(of: ",", with: ".")
         return Int(((Double(clean) ?? 0) * 100).rounded())
     }
 
+    var recentShops: [String] {
+        var seen = Set<String>()
+        return app.entries.filter { !$0.incoming }.map(\.other).filter { seen.insert($0).inserted }.prefix(4).map { $0 }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    PocketCard()
-                    Field(label: "Who are you paying?", text: $shop)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Amount").font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.muted)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("€").font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundColor(Brand.muted)
-                            TextField("0.00", text: $amount)
-                                .keyboardType(.decimalPad)
-                                .font(.system(size: 56, weight: .heavy, design: .rounded))
-                                .foregroundColor(Brand.spruce)
+                    pocket
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Who are you paying?").font(.ln(14, .semibold)).foregroundColor(Brand.muted)
+                        HStack(spacing: 12) {
+                            Image(systemName: "storefront.fill").foregroundColor(Brand.ember)
+                            TextField("Shop or person", text: $shop)
+                                .font(.ln(17, .semibold)).foregroundColor(Brand.ink)
                         }
-                        .padding(.horizontal, 18).padding(.vertical, 8)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
+                        .padding(.horizontal, 16).frame(height: 56)
+                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+                        if !recentShops.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(recentShops, id: \.self) { s in
+                                        chip(s, selected: shop == s) { shop = s }
+                                    }
+                                }
+                            }
+                        }
                     }
+                    amountBox
                     if !error.isEmpty {
-                        Text(error).font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.ember)
+                        Label(error, systemImage: "exclamationmark.circle.fill")
+                            .font(.ln(14, .semibold)).foregroundColor(Brand.warnInk)
+                            .transition(.opacity)
                     }
-                    HoldToPay(label: "Hold to pay offline") { pay() }
-                    DemoNote(text: "Test version: demo money only, no real Solana is moved.")
+                    HoldToPay(label: cents > 0 ? "Hold to pay \(euros(cents))" : "Hold to pay offline") { pay() }
+                    HStack(spacing: 10) {
+                        Image(systemName: "airplane").foregroundColor(Brand.strong)
+                        Text("Works in airplane mode. The seller scans your code, and it settles when either phone is back online.")
+                            .font(.ln(13)).foregroundColor(Brand.muted)
+                    }
+                    .padding(14)
+                    .background(Brand.card2, in: RoundedRectangle(cornerRadius: 18))
                 }
                 .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Brand.paper.ignoresSafeArea())
             .navigationTitle("Pay")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape.fill").foregroundColor(Brand.ink) }
+                }
+            }
         }
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(item: Binding(get: { signed.map { SignedBox(intent: $0) } }, set: { signed = $0?.intent })) { box in
-            PaymentQRView(intent: box.intent)
-                .presentationDetents([.large])
+            PaymentQRView(intent: box.intent).presentationDetents([.large])
         }
     }
 
+    private var pocket: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Offline pocket").font(.ln(14, .semibold)).foregroundColor(Brand.fog)
+                Spacer()
+                Label("Works offline", systemImage: "airplane")
+                    .font(.ln(12, .bold)).foregroundColor(Color(hex: 0x121614))
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Brand.cream, in: Capsule())
+            }
+            Text(hideBalance ? "••••" : euros(app.pocketCents))
+                .font(.ln(46, .heavy, rounded: true))
+                .foregroundColor(Brand.cream)
+                .contentTransition(.numericText())
+            GeometryReader { g in
+                let used = min(1, Double(app.pocketCents) / Double(max(1, pocketLimit * 100)))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.15))
+                    Capsule().fill(Brand.ember).frame(width: g.size.width * used)
+                }
+            }
+            .frame(height: 8)
+            Text("Limit €\(pocketLimit) · demo money in this test version")
+                .font(.ln(12, .medium)).foregroundColor(Brand.fog)
+        }
+        .padding(22)
+        .background(HeroBackground())
+        .clipShape(RoundedRectangle(cornerRadius: 30))
+        .shadow(color: Brand.spruce.opacity(0.35), radius: 20, y: 12)
+    }
+
+    private var amountBox: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Amount").font(.ln(14, .semibold)).foregroundColor(Brand.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("€").font(.ln(40, .heavy, rounded: true)).foregroundColor(Brand.muted)
+                TextField("0.00", text: $amount)
+                    .keyboardType(.decimalPad)
+                    .focused($amountFocused)
+                    .font(.ln(58, .heavy, rounded: true))
+                    .foregroundColor(Brand.strong)
+            }
+            HStack(spacing: 8) {
+                ForEach(quick, id: \.self) { q in
+                    chip(euros(q).replacingOccurrences(of: ".00", with: ""), selected: cents == q) {
+                        amount = String(format: "%.2f", Double(q) / 100)
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(amountFocused ? Brand.ember : Brand.line, lineWidth: amountFocused ? 2 : 1))
+        .animation(.easeOut(duration: 0.2), value: amountFocused)
+    }
+
+    private func chip(_ text: String, selected: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); withAnimation(.spring(response: 0.3)) { tap() } } label: {
+            Text(text)
+                .font(.ln(15, .bold, rounded: true))
+                .foregroundColor(selected ? Brand.cream : Brand.ink)
+                .padding(.horizontal, 16).frame(height: 40)
+                .background(selected ? Brand.spruce : Brand.card2, in: Capsule())
+        }
+        .buttonStyle(PressScale())
+    }
+
     private func pay() {
-        error = ""
-        guard cents > 0 else { error = "Enter an amount first."; return }
-        guard cents <= app.pocketCents else { error = "That's more than your offline pocket."; return }
+        withAnimation { error = "" }
+        guard cents > 0 else { withAnimation { error = "Enter an amount first." }; Haptics.warn(); return }
+        guard cents <= app.pocketCents else { withAnimation { error = "That's more than your offline pocket." }; Haptics.warn(); return }
+        guard cents <= pocketLimit * 100 else { withAnimation { error = "That's over your offline limit of €\(pocketLimit)." }; Haptics.warn(); return }
+        amountFocused = false
         let intent = app.wallet.sign(to: shop.isEmpty ? "Seller" : shop, cents: cents)
         withAnimation(.spring()) {
             app.pocketCents -= cents
@@ -163,47 +235,49 @@ struct PaymentQRView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var appear = false
     @State private var pulse = false
+    @State private var oldBrightness: CGFloat = 0.5
 
     var body: some View {
-        VStack(spacing: 22) {
-            Capsule().fill(Color.black.opacity(0.15)).frame(width: 44, height: 5).padding(.top, 10)
-            Text("Show this to the seller")
-                .font(.system(size: 26, weight: .heavy, design: .rounded))
-            Text("\(euros(intent.amt)) to \(intent.to)")
-                .font(.system(size: 18, weight: .semibold)).foregroundColor(Brand.muted)
+        VStack(spacing: 20) {
+            Capsule().fill(Brand.line).frame(width: 44, height: 5).padding(.top, 10)
+            VStack(spacing: 6) {
+                Text("Show this to the seller").font(.ln(26, .heavy, rounded: true)).foregroundColor(Brand.ink)
+                Text("\(euros(intent.amt)) to \(intent.to)").font(.ln(18, .semibold)).foregroundColor(Brand.muted)
+            }
             ZStack {
-                RoundedRectangle(cornerRadius: 36)
-                    .stroke(Brand.ember.opacity(pulse ? 0 : 0.5), lineWidth: 3)
-                    .scaleEffect(pulse ? 1.12 : 1)
+                ForEach(0..<2, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 40)
+                        .stroke(Brand.ember.opacity(pulse ? 0 : 0.5), lineWidth: 3)
+                        .scaleEffect(pulse ? 1.18 : 1)
+                        .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false).delay(Double(i) * 0.8), value: pulse)
+                }
                 Image(uiImage: qrImage(intent.qrString))
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
+                    .interpolation(.none).resizable().scaledToFit()
                     .padding(22)
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 36))
-                    .shadow(color: .black.opacity(0.12), radius: 20, y: 10)
+                    .shadow(color: .black.opacity(0.15), radius: 24, y: 12)
             }
             .frame(width: 310, height: 310)
             .scaleEffect(appear ? 1 : 0.5)
             .opacity(appear ? 1 : 0)
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.seal.fill").foregroundColor(Brand.mintInk)
-                Text("Signed on this phone, no internet needed")
-            }
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundColor(Brand.mintInk)
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Brand.mint, in: Capsule())
+            Label("Signed on this phone, no internet needed", systemImage: "checkmark.seal.fill")
+                .font(.ln(15, .semibold)).foregroundColor(Brand.mintInk)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(Brand.mint, in: Capsule())
+            Text("Code works once only · \(intent.n.prefix(6))")
+                .font(.ln(12, .medium, mono: true)).foregroundColor(Brand.muted)
             Spacer()
-            PrimaryButton(title: "Done", color: Brand.spruce, textColor: Brand.paper) { dismiss() }
+            PrimaryButton(title: "Done", color: Brand.spruce, textColor: Brand.cream) { dismiss() }
                 .padding(.horizontal, 20)
         }
         .padding(.bottom, 20)
         .background(Brand.paper.ignoresSafeArea())
         .onAppear {
+            oldBrightness = UIScreen.main.brightness
             UIScreen.main.brightness = 1.0
             withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { appear = true }
-            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { pulse = true }
+            pulse = true
         }
+        .onDisappear { UIScreen.main.brightness = oldBrightness }
     }
 }
