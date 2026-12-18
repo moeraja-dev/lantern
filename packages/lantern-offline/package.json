@@ -1,0 +1,38 @@
+{
+  "name": "@lantern/offline",
+  "version": "0.1.0",
+  "description": "Sign Solana payments with no internet, check them offline, pass them by QR code.",
+  "main": "dist/src/index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/test/index.test.js"
+  },
+  "keywords": [
+    "solana",
+    "offline",
+    "payments",
+    "qr",
+    "ed25519"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@noble/curves": "^1.6.0",
+    "@scure/base": "^1.1.9"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "typescript": "^5.6.3"
+  },
+  "type": "module",
+  "types": "dist/src/index.d.ts",
+  "files": [
+    "dist/src"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeraja-dev/lantern"
+  }
+}
