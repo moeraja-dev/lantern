@@ -1,0 +1,52 @@
+services:
+  lantern-api:
+    build: ./api
+    container_name: lantern-api
+    env_file: .env
+    volumes:
+      - ./data:/data
+    networks: [web]
+    mem_limit: 160m
+    restart: unless-stopped
+
+  lantern-db:
+    image: mariadb:11
+    container_name: lantern-db
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    command: --innodb-buffer-pool-size=48M --performance-schema=OFF --max-connections=30
+    volumes:
+      - db:/var/lib/mysql
+    networks: [internal]
+    mem_limit: 220m
+    restart: unless-stopped
+
+  lantern-wp:
+    image: wordpress:php8.3-apache
+    container_name: lantern-wp
+    depends_on: [lantern-db]
+    environment:
+      WORDPRESS_DB_HOST: lantern-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: |
+        if (isset($$_SERVER['HTTP_X_FORWARDED_PROTO']) && $$_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') { $$_SERVER['HTTPS'] = 'on'; }
+    volumes:
+      - wp:/var/www/html
+    networks: [internal, web]
+    mem_limit: 260m
+    restart: unless-stopped
+
+volumes:
+  db:
+  wp:
+
+networks:
+  internal:
+  web:
+    name: minzmail_default
+    external: true
